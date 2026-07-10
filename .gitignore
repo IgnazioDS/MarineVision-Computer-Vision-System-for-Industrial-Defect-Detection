@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.coverage
+coverage.xml
+htmlcov/
+.ruff_cache/
+
+# Node / frontend
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Runtime data (uploads, derived media, reports, local DB)
+data/
+*.db
+*.sqlite3
+
+# ML artifacts
+ml/weights/*.pt
+ml/weights/*.onnx
+ml/runs/
+runs/
+
+# Env & secrets
+.env
+.env.local
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+
+# GitNexus index
+.gitnexus/

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MarineVision Inspection Report</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background-color: #0B1116;
+            color: #E6EDF3;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 40px 20px;
+            background-color: #111A22;
+        }
+        header {
+            border-bottom: 2px solid #1F2B36;
+            padding-bottom: 30px;
+            margin-bottom: 30px;
+        }
+        h1 {
+            font-size: 2em;
+            margin-bottom: 10px;
+            color: #22B8CF;
+        }
+        h2 {
+            font-size: 1.5em;
+            margin-top: 30px;
+            margin-bottom: 15px;
+            color: #22B8CF;
+            border-bottom: 1px solid #1F2B36;
+            padding-bottom: 10px;
+        }
+        .meta {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .meta-item {
+            background-color: #0B1116;
+            padding: 15px;
+            border-left: 3px solid #22B8CF;
+            border-radius: 4px;
+        }
+        .meta-label {
+            color: #8B98A5;
+            font-size: 0.9em;
+            margin-bottom: 5px;
+        }
+        .meta-value {
+            color: #E6EDF3;
+            font-weight: 600;
+        }
+        .summary-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .stat-card {
+            background-color: #0B1116;
+            padding: 20px;
+            border-radius: 6px;
+            border: 1px solid #1F2B36;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #22B8CF;
+            margin-bottom: 5px;
+        }
+        .stat-label {
+            color: #8B98A5;
+            font-size: 0.9em;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 20px 0;
+            background-color: #0B1116;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        th {
+            background-color: #1F2B36;
+            color: #22B8CF;
+            padding: 15px;
+            text-align: left;
+            font-weight: 600;
+            border-bottom: 2px solid #22B8CF;
+        }
+        td {
+            padding: 12px 15px;
+            border-bottom: 1px solid #1F2B36;
+        }
+        tr:hover {
+            background-color: #111A22;
+        }
+        .severity-critical {
+            background-color: rgba(229, 72, 77, 0.1);
+            color: #E5484D;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 3px;
+        }
+        .severity-high {
+            background-color: rgba(247, 107, 21, 0.1);
+            color: #F76B15;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 3px;
+        }
+        .severity-medium {
+            background-color: rgba(255, 197, 61, 0.1);
+            color: #FFC53D;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 3px;
+        }
+        .severity-low {
+            background-color: rgba(70, 167, 88, 0.1);
+            color: #46A758;
+            font-weight: 600;
+            padding: 4px 8px;
+            border-radius: 3px;
+        }
+        .images-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+            margin: 20px 0;
+        }
+        .image-card {
+            background-color: #0B1116;
+            border: 1px solid #1F2B36;
+            border-radius: 6px;
+            overflow: hidden;
+        }
+        .image-card img {
+            width: 100%;
+            height: auto;
+            display: block;
+        }
+        .image-caption {
+            padding: 10px;
+            background-color: #111A22;
+            color: #8B98A5;
+            font-size: 0.85em;
+        }
+        .empty-state {
+            background-color: #0B1116;
+            padding: 30px;
+            border-radius: 6px;
+            text-align: center;
+            color: #8B98A5;
+        }
+        footer {
+            margin-top: 50px;
+            padding-top: 20px;
+            border-top: 1px solid #1F2B36;
+            text-align: center;
+            color: #8B98A5;
+            font-size: 0.85em;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>{{ inspection.title }}</h1>
+            <div class="meta">
+                <div class="meta-item">
+                    <div class="meta-label">Asset</div>
+                    <div class="meta-value">{{ asset.name if asset else "Unknown" }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Status</div>
+                    <div class="meta-value">{{ inspection.status }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Source Type</div>
+                    <div class="meta-value">{{ inspection.source_type }}</div>
+                </div>
+                <div class="meta-item">
+                    <div class="meta-label">Detection Backend</div>
+                    <div class="meta-value">{{ inspection.detector_backend or "N/A" }}</div>
+                </div>
+            </div>
+        </header>
+
+        {% if summary %}
+        <section>
+            <h2>Summary</h2>
+            <div class="summary-grid">
+                <div class="stat-card">
+                    <div class="stat-value">{{ summary.get("total", 0) }}</div>
+                    <div class="stat-label">Total Detections</div>
+                </div>
+                {% set by_severity = summary.get("by_severity", {}) %}
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #E5484D;">{{ by_severity.get("critical", 0) }}</div>
+                    <div class="stat-label">Critical</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #F76B15;">{{ by_severity.get("high", 0) }}</div>
+                    <div class="stat-label">High</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #FFC53D;">{{ by_severity.get("medium", 0) }}</div>
+                    <div class="stat-label">Medium</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value" style="color: #46A758;">{{ by_severity.get("low", 0) }}</div>
+                    <div class="stat-label">Low</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ summary.get("max_severity", "N/A") }}</div>
+                    <div class="stat-label">Max Severity</div>
+                </div>
+            </div>
+        </section>
+        {% endif %}
+
+        {% if detections %}
+        <section>
+            <h2>Detections</h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Defect Class</th>
+                        <th>Severity</th>
+                        <th>Confidence</th>
+                        <th>Area</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for detection in detections %}
+                    <tr>
+                        <td>{{ detection.class }}</td>
+                        <td>
+                            <span class="severity-{{ detection.severity }}">
+                                {{ detection.severity.upper() }}
+                            </span>
+                        </td>
+                        <td>{{ detection.confidence }}</td>
+                        <td>{{ detection.area }}</td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </section>
+        {% else %}
+        <section>
+            <div class="empty-state">
+                <p>No detections found in this inspection.</p>
+            </div>
+        </section>
+        {% endif %}
+
+        {% if annotated_images %}
+        <section>
+            <h2>Annotated Images</h2>
+            <div class="images-grid">
+                {% for img in annotated_images %}
+                <div class="image-card">
+                    <img src="data:image/jpeg;base64,{{ img.data }}" alt="Annotated image">
+                    <div class="image-caption">
+                        {% if img.frame_index is not none %}
+                            Frame {{ img.frame_index }}
+                        {% else %}
+                            Original (Annotated)
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </section>
+        {% endif %}
+
+        <section>
+            <h2>Details</h2>
+            <div class="meta">
+                <div class="meta-item">
+                    <div class="meta-label">Created</div>
+                    <div class="meta-value">{{ inspection.created_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}</div>
+                </div>
+                {% if inspection.started_at %}
+                <div class="meta-item">
+                    <div class="meta-label">Started</div>
+                    <div class="meta-value">{{ inspection.started_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}</div>
+                </div>
+                {% endif %}
+                {% if inspection.completed_at %}
+                <div class="meta-item">
+                    <div class="meta-label">Completed</div>
+                    <div class="meta-value">{{ inspection.completed_at.strftime("%Y-%m-%d %H:%M:%S UTC") }}</div>
+                </div>
+                {% endif %}
+            </div>
+            {% if inspection.notes %}
+            <div style="margin-top: 20px;">
+                <h3 style="color: #22B8CF; margin-bottom: 10px;">Notes</h3>
+                <div style="background-color: #0B1116; padding: 15px; border-radius: 6px; border-left: 3px solid #22B8CF;">
+                    {{ inspection.notes }}
+                </div>
+            </div>
+            {% endif %}
+        </section>
+
+        <footer>
+            <p>Report generated by MarineVision v1.0.0</p>
+            <p style="margin-top: 10px; color: #6B7280;">This is an automated inspection report. All data is timezone-aware and in UTC.</p>
+        </footer>
+    </div>
+</body>
+</html>
