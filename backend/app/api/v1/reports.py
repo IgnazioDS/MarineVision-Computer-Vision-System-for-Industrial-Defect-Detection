@@ -66,7 +66,7 @@ async def create_report(
         return fail("Failed to generate report", status_code=500)
 
 
-@router.get("/", status_code=200)
+@router.get("", status_code=200)
 @limiter.limit("60/minute")
 async def list_reports(
     request: Request,

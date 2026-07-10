@@ -144,7 +144,7 @@ def test_create_report_completed_pdf(client: TestClient, db_session: Session) ->
 
 def test_list_reports_empty(client: TestClient) -> None:
     """Test listing reports when none exist."""
-    response = client.get("/api/v1/reports/")
+    response = client.get("/api/v1/reports")
     assert response.status_code == 200
     data = response.json()
     assert data["data"] == []
@@ -185,7 +185,7 @@ def test_list_reports_with_pagination(client: TestClient, db_session: Session) -
     assert response.status_code == 201
 
     # List reports
-    response = client.get("/api/v1/reports/?page=1&page_size=20")
+    response = client.get("/api/v1/reports?page=1&page_size=20")
     assert response.status_code == 200
     data = response.json()
     assert len(data["data"]) == 1
