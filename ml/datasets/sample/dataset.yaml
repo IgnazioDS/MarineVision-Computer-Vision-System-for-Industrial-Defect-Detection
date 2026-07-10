@@ -1,0 +1,24 @@
+# YOLO v8 Sample Dataset Configuration for MarineVision
+# Synthetic dataset for testing and development
+# Path: relative to this file or absolute
+
+path: .
+
+# Train/val/test splits (relative to path)
+train: images/train
+val: images/val
+test: images/val
+
+# Number of classes
+nc: 8
+
+# Class names in canonical index order (ARCHITECTURE.md §5)
+names:
+  0: corrosion
+  1: crack
+  2: leak
+  3: missing_bolt
+  4: damaged_component
+  5: cable_disorder
+  6: safety_hazard
+  7: surface_wear

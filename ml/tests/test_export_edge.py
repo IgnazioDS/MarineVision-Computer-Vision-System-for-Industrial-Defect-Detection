@@ -60,7 +60,7 @@ class TestSetupLogging:
 class TestDeploymentNotes:
     """Tests for deployment notes output."""
 
-    def test_tensorrt_notes_content() -> None:
+    def test_tensorrt_notes_content(self) -> None:
         """Test that TensorRT notes are comprehensive."""
         from export.export_edge import TENSORRT_NOTES
 
@@ -68,7 +68,7 @@ class TestDeploymentNotes:
         assert "TensorRT" in TENSORRT_NOTES
         assert "trtexec" in TENSORRT_NOTES
 
-    def test_ncnn_notes_content() -> None:
+    def test_ncnn_notes_content(self) -> None:
         """Test that NCNN notes are comprehensive."""
         from export.export_edge import NCNN_NOTES
 
@@ -76,7 +76,7 @@ class TestDeploymentNotes:
         assert "NCNN" in NCNN_NOTES
         assert "onnx2ncnn" in NCNN_NOTES
 
-    def test_corml_notes_content() -> None:
+    def test_corml_notes_content(self) -> None:
         """Test that CoreML notes are comprehensive."""
         from export.export_edge import CORML_NOTES
 
