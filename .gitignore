@@ -38,3 +38,4 @@ runs/
 
 # GitNexus index
 .gitnexus/
+.claude/

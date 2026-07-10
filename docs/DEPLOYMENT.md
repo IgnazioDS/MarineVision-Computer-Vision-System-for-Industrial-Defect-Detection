@@ -20,6 +20,8 @@ This guide covers Docker Compose deployment, database setup, and edge deployment
    ```bash
    docker compose exec api alembic upgrade head
    ```
+   
+   **Note**: In development mode (SQLite), tables are auto-created. In production (PostgreSQL docker-compose), migrations are required.
 
 4. **Access**:
    - Frontend: http://localhost:3001
@@ -70,20 +72,33 @@ docker run --rm -v marinevision_db_data:/data -v $(pwd):/backup \
 
 ```yaml
 environment:
+  # Database
   MARINEVISION_DATABASE_URL: postgresql+psycopg://marinevision:marinevision@db:5432/marinevision
   MARINEVISION_DATA_DIR: /app/data
-  MARINEVISION_DETECTOR_BACKEND: auto
+  
+  # Vision Engine
+  MARINEVISION_DETECTOR_BACKEND: auto              # auto | yolo | classical
   MARINEVISION_YOLO_WEIGHTS_PATH: ./ml/weights/marinevision.pt
-  MARINEVISION_CONFIDENCE_THRESHOLD: "0.35"
-  MARINEVISION_VIDEO_SAMPLE_FPS: "1.0"
-  MARINEVISION_VIDEO_MAX_FRAMES: "120"
-  MARINEVISION_MAX_UPLOAD_MB: "100"
-  MARINEVISION_API_KEY: ""  # Set to enable integration endpoints
-  MARINEVISION_DOCKYARDOS_API_URL: ""  # Set to enable ticket push
-  MARINEVISION_ALLOW_EXTERNAL_FETCH: "false"
-  MARINEVISION_CORS_ORIGINS: "http://localhost:3001"
-  MARINEVISION_RATE_LIMIT: "120/minute"
+  MARINEVISION_CONFIDENCE_THRESHOLD: "0.35"        # 0.0–1.0
+  MARINEVISION_VIDEO_SAMPLE_FPS: "1.0"             # Frames per second
+  MARINEVISION_VIDEO_MAX_FRAMES: "120"             # Max frames to process
+  MARINEVISION_MAX_UPLOAD_MB: "100"                # Upload size limit
+  
+  # Integration (DockyardOS)
+  MARINEVISION_API_KEY: ""                         # Set to enable /api/v1/integration endpoints
+  MARINEVISION_DOCKYARDOS_API_URL: ""              # Set to enable ticket push (POST /api/v1/tickets)
+  MARINEVISION_DOCKYARDOS_TIMEOUT_SECONDS: "10.0"
+  MARINEVISION_ALLOW_EXTERNAL_FETCH: "false"       # Allow image_url ingestion (SSRF-guarded)
+  
+  # Network
+  MARINEVISION_CORS_ORIGINS: "http://localhost:3001"  # Comma-separated allowed origins
+  MARINEVISION_RATE_LIMIT: "120/minute"            # slowapi format; exempts /healthz
 ```
+
+**Integration Security Notes**:
+- `API_KEY`: Empty string disables `/api/v1/integration/*` endpoints (returns 503)
+- `ALLOW_EXTERNAL_FETCH`: Enables `image_url` field in integration requests; guards against SSRF
+- `DOCKYARDOS_API_URL`: Empty string disables automatic ticket push on high/critical findings
 
 #### Frontend Service (`frontend`)
 

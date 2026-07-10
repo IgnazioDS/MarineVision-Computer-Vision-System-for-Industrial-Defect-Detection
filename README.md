@@ -58,17 +58,24 @@ graph TB
 
 ### Local Development (Python 3.12)
 
-1. **Create virtual environment** (optional, recommended):
+**Important:** The repo path contains special characters (`:`) — do NOT create a venv inside the repo.
+Create it outside or use the scratchpad directory.
+
+1. **Create virtual environment** (outside repo):
    ```bash
-   python3.12 -m venv venv
-   source venv/bin/activate  # macOS/Linux
-   # or: venv\Scripts\activate  # Windows
+   # Option A: Use scratchpad directory (recommended for this repo)
+   python3.12 -m venv /path/outside/repo/mv-venv
+   source /path/outside/repo/mv-venv/bin/activate
+   
+   # Option B: Use system Python directly
+   # (skip this step; install globally or use pyenv)
    ```
 
 2. **Install dependencies**:
    ```bash
-   pip install -r backend/requirements.txt
-   pip install -r backend/requirements-dev.txt
+   cd backend
+   pip install -r requirements.txt
+   pip install -r requirements-dev.txt
    ```
 
 3. **Start backend** (port 8001):
@@ -76,6 +83,7 @@ graph TB
    cd backend
    uvicorn app.main:app --host 127.0.0.1 --port 8001 --reload
    ```
+   Database defaults to SQLite at `./data/marinevision.db`; tables auto-created on startup.
 
 4. **Start frontend** (port 5173):
    ```bash
@@ -87,6 +95,7 @@ graph TB
 5. **Visit**:
    - Frontend: http://localhost:5173
    - API docs: http://localhost:8001/docs
+   - Health check: http://localhost:8001/healthz
 
 ### Docker Compose
 
@@ -142,7 +151,58 @@ All settings are controlled via environment variables with prefix `MARINEVISION_
 7. **Safety Hazard** — exposed edges, sharp objects, hazardous placement
 8. **Surface Wear** — polishing, abrasion, gradual surface loss
 
-### Severity Calculation
+### YOLO Backend Activation
+
+By default, MarineVision uses **auto** mode: attempts YOLO if the model weights exist, falls back to classical OpenCV.
+
+### Using YOLO Deep Learning
+
+1. **Obtain trained weights**:
+   ```bash
+   # Train custom model (requires requirements-ml.txt)
+   cd ml
+   python training/train.py \
+     --data dataset.yaml \
+     --model yolov8n.pt \
+     --epochs 100 \
+     --device cuda
+   ```
+   Weights saved to `ml/weights/marinevision.pt`.
+
+2. **Activate YOLO backend**:
+   ```bash
+   # Local development
+   export MARINEVISION_DETECTOR_BACKEND=yolo
+   export MARINEVISION_YOLO_WEIGHTS_PATH=./ml/weights/marinevision.pt
+   cd backend && uvicorn app.main:app --port 8001
+   
+   # Or in .env for docker compose
+   MARINEVISION_DETECTOR_BACKEND=yolo
+   MARINEVISION_YOLO_WEIGHTS_PATH=./ml/weights/marinevision.pt
+   docker compose up --build
+   ```
+
+3. **Verify**:
+   ```bash
+   curl http://localhost:8001/healthz
+   # Response includes "backend": "yolo"
+   ```
+
+### Classical Backend (Default Fallback)
+
+OpenCV-based heuristics (no ML dependencies):
+- Detects corrosion, crack, leak via HSV color masks and contour analysis
+- Fast on CPU-only systems
+- Always available
+
+### Performance Notes
+
+| Backend | Speed | Accuracy | Requirements |
+|---|---|---|---|
+| Classical | 500ms–2s per image | Good for industrial wear | opencv-python-headless |
+| YOLO | 2–10s per image (GPU: 500ms–2s) | Better; requires training | ultralytics, torch, GPU optional |
+
+## Severity Calculation
 
 Severity is computed per detection from defect class, confidence, and bbox area:
 
@@ -165,22 +225,32 @@ Class weights reflect risk:
 
 ## Testing
 
-### Backend Tests
+### Backend Tests (233 total)
 
-Run pytest with coverage (80% target on `app/` code):
+Run pytest with coverage (target ≥80% on `app/` code):
 
 ```bash
 cd backend
 pytest --cov=app --cov-fail-under=80
 ```
 
-### Test Categories
+**Coverage**: Omits `app/vision/detectors/yolo.py` (requires ultralytics).
 
-- **Unit**: Configuration, envelope, vision detectors, severity scoring
-- **Integration**: Repository CRUD, API endpoints, inspection workflows
-- **E2E**: Full inspection lifecycle (upload → process → report)
+**Test structure**:
+- **Unit**: Configuration, envelope, vision detectors, severity scoring, repositories
+- **Integration**: Repository CRUD, API endpoints, inspection workflows, storage
+- **E2E**: Full inspection lifecycle (upload → process → report generation)
 
-All fixtures defined in `tests/conftest.py`; helper image builders in `tests/helpers/images.py`.
+**Fixtures** (`tests/conftest.py`):
+- `tmp_data_dir` — temporary storage directory
+- `db_session` — SQLite test database
+- `client` — FastAPI TestClient
+
+**Helpers** (`tests/helpers/images.py`):
+- `clean_plate_image()` — baseline image
+- `rust_patch_image()` — corrosion detection test
+- `cracked_plate_image()` — crack detection test
+- `encode_jpg(image)` — PNG→JPEG encoding for upload testing
 
 ### Frontend Tests
 
@@ -188,6 +258,20 @@ All fixtures defined in `tests/conftest.py`; helper image builders in `tests/hel
 cd frontend
 npm test
 ```
+
+Uses **vitest** with jsdom; tests client API wrapper, severity badges, and dashboard components.
+
+### Seed Demo Data
+
+Populate test assets (cross-linked with DockyardOS):
+
+```bash
+cd backend
+python -c "from app.db.session import SessionLocal; from app.seed import seed_assets; \
+  db = SessionLocal(); created = seed_assets(db); print(f'Created {created} assets')"
+```
+
+Creates 9 canonical assets (engines, pumps, generators, etc.) with external IDs for integration testing.
 
 ## Repository Layout
 
@@ -337,6 +421,20 @@ Full endpoint reference at [docs/API.md](docs/API.md):
 - Integration endpoints (DockyardOS)
 
 Interactive API docs (Swagger UI): http://localhost:8001/docs
+
+## Screenshots
+
+Visual walkthrough of the UI:
+
+- **Dashboard** — Overview stats, severity distribution chart, recent inspections table
+- **Inspection Upload** — Drag-drop zone, asset selector with quick-create, submit
+- **Inspection Detail** — Real-time processing status, detection table with severity badges, annotated image viewer, report download buttons
+- **Assets** — CRUD table, filter by type, external_id display for DockyardOS linking
+- **Reports** — List, download as HTML/PDF/JSON
+
+*(Screenshots coming soon)*
+
+---
 
 ## Contributing
 
