@@ -196,3 +196,82 @@ def test_callback_no_url(db_session: Session) -> None:
     result = service.trigger_callback("", {"external_ref": "test"})
 
     assert result is True
+
+
+def test_integration_persists_callback_url(db_session: Session) -> None:
+    """The callback_url from the request is stored on the inspection (§11)."""
+    service = IntegrationService(db_session)
+    payload = IntegrationInspectionIn(
+        external_ref="cb-ref-1",
+        asset_name="Asset",
+        image_base64=base64.b64encode(b"fake").decode(),
+        callback_url="http://example.com/cb",
+    )
+    created = service.create_inspection_from_integration(payload)
+
+    inspection = InspectionRepository(db_session).get(created.inspection_id)
+    assert inspection is not None
+    assert inspection.callback_url == "http://example.com/cb"
+
+
+def test_call_inspection_callback_posts(monkeypatch) -> None:
+    """call_inspection_callback POSTs the SSRF-checked payload on completion."""
+    from app.services import integration_service as isvc
+
+    captured: dict = {}
+
+    class _Resp:
+        def raise_for_status(self) -> None:
+            pass
+
+    class _Client:
+        def __init__(self, **kwargs) -> None:
+            captured["client_kwargs"] = kwargs
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args) -> bool:
+            return False
+
+        def post(self, url, json):
+            captured["url"] = url
+            captured["json"] = json
+            return _Resp()
+
+    monkeypatch.setattr(isvc, "validate_url_ssrf", lambda url: None)
+    monkeypatch.setattr(isvc.httpx, "Client", _Client)
+
+    class _Insp:
+        id = "insp-1"
+        external_ref = "ref-9"
+        callback_url = "http://example.com/cb"
+        status = "completed"
+
+    isvc.call_inspection_callback(_Insp(), {"total": 3, "max_severity": "high"})
+
+    assert captured["url"] == "http://example.com/cb"
+    assert captured["json"]["external_ref"] == "ref-9"
+    assert captured["json"]["inspection_id"] == "insp-1"
+    assert captured["json"]["status"] == "completed"
+    assert captured["json"]["summary"] == {"total": 3, "max_severity": "high"}
+    assert captured["client_kwargs"].get("follow_redirects") is False
+
+
+def test_call_inspection_callback_skips_without_url(monkeypatch) -> None:
+    """No callback (and no SSRF check) when the inspection has no callback_url."""
+    from app.services import integration_service as isvc
+
+    def _boom(url):  # pragma: no cover - must never be called
+        raise AssertionError("validate_url_ssrf should not run without a callback_url")
+
+    monkeypatch.setattr(isvc, "validate_url_ssrf", _boom)
+
+    class _Insp:
+        id = "insp-2"
+        external_ref = "ref-10"
+        callback_url = None
+        status = "completed"
+
+    # Should return early without raising.
+    isvc.call_inspection_callback(_Insp(), {"total": 0})

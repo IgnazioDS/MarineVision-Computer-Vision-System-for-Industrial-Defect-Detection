@@ -107,13 +107,15 @@ class IntegrationService:
             rel_path = f"uploads/{payload.external_ref}/original.jpg"
             self.storage.save_bytes(rel_path, image_bytes)
 
-            # Create inspection (status=pending; will be processed asynchronously)
+            # Create inspection (status=pending; will be processed asynchronously).
+            # Persist callback_url so the completion callback can fire later (§11).
             inspection = inspection_repo.create(
                 asset_id=asset.id,
                 title=payload.external_ref,
                 notes="",
                 source_type="image",
                 external_ref=payload.external_ref,
+                callback_url=payload.callback_url,
             )
             self.db.commit()
 
@@ -228,79 +230,100 @@ class IntegrationService:
             raise InvalidUploadError(f"Failed to fetch image from URL: {e}") from e
 
     def _validate_callback_url(self, url: str) -> None:
-        """Validate callback URL for SSRF safety.
-
-        Rejects:
-        - Non-http/https schemes
-        - Loopback, private, link-local, reserved IP ranges
-
-        Args:
-            url: URL to validate.
-
-        Raises:
-            InvalidUploadError: If validation fails.
-        """
-        try:
-            from urllib.parse import urlparse
-            parsed = urlparse(url)
-
-            # Validate scheme
-            if parsed.scheme not in ("http", "https"):
-                raise InvalidUploadError(f"Invalid URL scheme: {parsed.scheme} (only http/https allowed)")
-
-            # Extract hostname
-            hostname = parsed.hostname
-            if not hostname:
-                raise InvalidUploadError("Invalid URL: no hostname")
-
-            # Resolve hostname to IP(s)
-            import socket
-            try:
-                ips = socket.getaddrinfo(hostname, None)
-                if not ips:
-                    raise InvalidUploadError(f"Cannot resolve hostname: {hostname}")
-            except socket.gaierror as e:
-                raise InvalidUploadError(f"Cannot resolve hostname: {hostname}") from e
-
-            # Check each resolved IP
-            for family, _, _, _, sockaddr in ips:
-                ip_str = sockaddr[0]
-                try:
-                    ip = ipaddress.ip_address(ip_str)
-                    if ip.is_loopback or ip.is_private or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-                        raise InvalidUploadError(
-                            f"URL resolves to restricted IP range: {ip_str}"
-                        )
-                except ipaddress.AddressValueError:
-                    raise InvalidUploadError(f"Invalid IP address: {ip_str}")
-
-        except InvalidUploadError:
-            raise
-        except Exception as e:
-            raise InvalidUploadError(f"URL validation failed: {e}") from e
+        """Validate a URL for SSRF safety (see ``validate_url_ssrf``)."""
+        validate_url_ssrf(url)
 
 
-def call_inspection_callback(inspection, summary: dict) -> None:
-    """Trigger integration callback for inspection completion.
+def validate_url_ssrf(url: str) -> None:
+    """Validate a URL for SSRF safety.
 
-    Best-effort: logs failures but never raises.
+    Rejects non-http(s) schemes and any URL whose hostname resolves to a
+    loopback, private, link-local, reserved, or multicast address.
 
     Args:
-        inspection: Inspection row with external_ref and (if exists) callback URL from settings.
-        summary: Inspection summary dict with status and results.
+        url: URL to validate.
 
-    Note:
-        This is called as part of the inspection processing pipeline when external_ref is set.
-        The callback URL should be part of the original integration request (passed separately
-        or stored in inspection metadata). For now, this is a placeholder that can be extended
-        to store and retrieve callback URLs per inspection.
+    Raises:
+        InvalidUploadError: If validation fails.
     """
-    if not inspection.external_ref:
+    import socket
+    from urllib.parse import urlparse
+
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            raise InvalidUploadError(
+                f"Invalid URL scheme: {parsed.scheme} (only http/https allowed)"
+            )
+
+        hostname = parsed.hostname
+        if not hostname:
+            raise InvalidUploadError("Invalid URL: no hostname")
+
+        try:
+            ips = socket.getaddrinfo(hostname, None)
+            if not ips:
+                raise InvalidUploadError(f"Cannot resolve hostname: {hostname}")
+        except socket.gaierror as e:
+            raise InvalidUploadError(f"Cannot resolve hostname: {hostname}") from e
+
+        for _, _, _, _, sockaddr in ips:
+            ip_str = sockaddr[0]
+            try:
+                ip = ipaddress.ip_address(ip_str)
+            except ValueError as e:
+                raise InvalidUploadError(f"Invalid IP address: {ip_str}") from e
+            if (
+                ip.is_loopback
+                or ip.is_private
+                or ip.is_link_local
+                or ip.is_reserved
+                or ip.is_multicast
+            ):
+                raise InvalidUploadError(f"URL resolves to restricted IP range: {ip_str}")
+
+    except InvalidUploadError:
+        raise
+    except Exception as e:
+        raise InvalidUploadError(f"URL validation failed: {e}") from e
+
+
+def call_inspection_callback(inspection, summary: dict | None) -> None:
+    """POST the completion/failure callback for an integration inspection (§11).
+
+    Fires only when the inspection was created via the integration API with a
+    ``callback_url``. SSRF-guarded and strictly best-effort: any failure is
+    logged and swallowed so it never affects the processing pipeline.
+
+    Args:
+        inspection: Inspection row (must expose ``external_ref`` and ``callback_url``).
+        summary: Inspection summary dict, or None on failure.
+    """
+    callback_url = getattr(inspection, "callback_url", None)
+    if not inspection.external_ref or not callback_url:
         return
 
-    # In a production system, callback_url would be stored with the inspection.
-    # For now, this function serves as the integration point that inspection_service calls.
-    logger.debug(
-        f"Integration callback for inspection {inspection.id} "
-        f"(external_ref: {inspection.external_ref})"
-    )
+    settings = get_settings()
+    payload = {
+        "external_ref": inspection.external_ref,
+        "inspection_id": inspection.id,
+        "status": inspection.status,
+        "summary": summary,
+    }
+
+    try:
+        validate_url_ssrf(callback_url)
+        with httpx.Client(
+            timeout=settings.dockyardos_timeout_seconds, follow_redirects=False
+        ) as client:
+            response = client.post(callback_url, json=payload)
+            response.raise_for_status()
+        logger.info(
+            f"Integration callback delivered for inspection {inspection.id} "
+            f"(external_ref: {inspection.external_ref}) -> {callback_url}"
+        )
+    except Exception as e:
+        logger.warning(
+            f"Integration callback failed for inspection {inspection.id} "
+            f"({callback_url}): {e}"
+        )

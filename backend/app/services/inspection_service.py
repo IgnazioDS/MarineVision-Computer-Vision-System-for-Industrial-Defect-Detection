@@ -248,6 +248,14 @@ class InspectionService:
                 if inspection:
                     inspection_repo.mark_failed(inspection, str(e))
                     db.commit()
+                    # Best-effort failure callback (§11: fire on completion OR failure).
+                    if inspection.external_ref:
+                        try:
+                            InspectionService._call_integration_callback(
+                                inspection, None, get_settings()
+                            )
+                        except Exception as cb_error:
+                            logger.warning(f"Integration failure callback failed: {cb_error}")
             except Exception as mark_error:
                 logger.error(f"Failed to mark inspection as failed: {mark_error}")
         finally:

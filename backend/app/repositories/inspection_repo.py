@@ -23,6 +23,7 @@ class InspectionRepository:
         notes: str,
         source_type: str,
         external_ref: str | None = None,
+        callback_url: str | None = None,
     ) -> Inspection:
         """Create a new inspection with status=pending."""
         inspection = Inspection(
@@ -32,6 +33,7 @@ class InspectionRepository:
             status="pending",
             source_type=source_type,
             external_ref=external_ref,
+            callback_url=callback_url,
         )
         self.db.add(inspection)
         self.db.flush()

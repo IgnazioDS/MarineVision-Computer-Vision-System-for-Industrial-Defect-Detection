@@ -3,7 +3,7 @@
 MarineVision integrates bidirectionally with **DockyardOS**, an industrial operations platform. This enables:
 
 1. **Outbound** (→ DockyardOS): Push high/critical defect findings as tickets
-2. **Inbound** (← DockyardOS): Accept inspection requests via API with webhook callbacks
+2. **Inbound** (← DockyardOS): Accept inspection requests via API with polling
 
 ---
 
@@ -19,17 +19,17 @@ DockyardOS                          MarineVision
     │  (inspection_id, external_ref)    │
     │                                   │ [background processing]
     │                                   │
-    │←─────────────────────────────────┤ POST callback_url
-    │  (external_ref, status, summary)  │ with completion payload
-    │                                   │
     │ (when critical/high findings)    │
     │←─────────────────────────────────┤ POST /api/v1/tickets
     │  (Ticket with detection summary)  │ [ticket push]
     │                                   │
     ├─────────────────────────────────→│ GET /api/v1/integration/inspections/{external_ref}
-    │  (poll or webhook)                │ Query status
+    │  (poll for status)                │ Query status
     │                                   │
     │←─────────────────────────────────┤ {"status": "completed", "summary": {...}}
+    
+    NOTE: When callback_url is provided, MarineVision POSTs final status to it (SSRF-guarded, best-effort).
+         Use polling for now.
 ```
 
 ---
@@ -64,9 +64,11 @@ DockyardOS submits inspection requests to MarineVision. The request includes:
 - Image data (base64 or URL)
 - Asset metadata (external ID, name, type)
 - External reference (for tracking / deduplication)
-- Optional callback URL (for completion notification)
+- Optional callback URL (SSRF-guarded POST of final status on completion/failure)
 
 Response is **202 Accepted** — processing happens asynchronously.
+
+**Use polling** via `GET /api/v1/integration/inspections/{external_ref}` to check inspection status.
 
 ### Endpoint
 
@@ -361,22 +363,29 @@ WARNING - Failed to push ticket to DockyardOS for inspection 660e8400: Connectio
 
 ### Overview
 
-If DockyardOS provides a `callback_url` in the inspection request, MarineVision POST's completion status back to that URL.
+**Status**: Implemented. When a `callback_url` is supplied in the integration
+request it is persisted on the inspection and MarineVision POSTs the final status
+back to that URL once processing finishes.
 
-### When Callback Fires
+Polling via `GET /api/v1/integration/inspections/{external_ref}` remains available
+as an alternative or fallback.
 
-After inspection finishes (success or failure):
+### Behavior
 
-1. Status = `completed` **or** `failed`
-2. Best-effort HTTP POST to `callback_url`
-3. Timeout: `MARINEVISION_DOCKYARDOS_TIMEOUT_SECONDS` (default 10s)
-4. **Never blocks** inspection completion (async)
+After the inspection finishes (success **or** failure):
+
+1. Status is `completed` or `failed`.
+2. Best-effort HTTP POST to `callback_url`, **SSRF-guarded** (same loopback/
+   private/link-local/reserved/multicast rejection as image fetching), redirects
+   not followed.
+3. Timeout: `MARINEVISION_DOCKYARDOS_TIMEOUT_SECONDS` (default 10s).
+4. **Never blocks or fails** inspection completion — any error is logged and swallowed.
 
 ### Callback Request Format
 
-**POST** `{callback_url}`
+**POST** `{callback_url}` · **Content-Type**: `application/json`
 
-**Content-Type**: `application/json`
+Payload: `{external_ref, inspection_id, status, summary}` (§11).
 
 #### Success Callback
 
@@ -387,16 +396,8 @@ After inspection finishes (success or failure):
   "status": "completed",
   "summary": {
     "total": 3,
-    "by_severity": {
-      "critical": 1,
-      "high": 1,
-      "medium": 1,
-      "low": 0
-    },
-    "by_class": {
-      "corrosion": 2,
-      "crack": 1
-    },
+    "by_severity": { "critical": 1, "high": 1, "medium": 1, "low": 0 },
+    "by_class": { "corrosion": 2, "crack": 1 },
     "max_severity": "critical",
     "frames_processed": 1,
     "backend": "classical"
@@ -406,22 +407,23 @@ After inspection finishes (success or failure):
 
 #### Failure Callback
 
+`summary` is `null` on failure; retrieve the `error_message` via
+`GET /api/v1/integration/inspections/{external_ref}` if needed.
+
 ```json
 {
   "external_ref": "dockyard-ticket-abc123",
   "inspection_id": "660e8400-e29b-41d4-a716-446655440001",
   "status": "failed",
-  "summary": null,
-  "error_message": "Unsupported file format (expected jpg/png, got bmp)"
+  "summary": null
 }
 ```
 
-### Expected Response
+### Response Handling
 
-MarineVision doesn't validate callback response. It logs:
-- ✓ 2xx → INFO `Callback delivered successfully`
-- ✗ 4xx/5xx → WARNING `Callback failed: {status} {message}`
-- ✗ timeout/connection error → WARNING `Callback delivery timeout`
+MarineVision does not inspect the callback response body. It logs:
+- ✓ 2xx → INFO `Integration callback delivered`
+- ✗ non-2xx / timeout / connection error → WARNING `Integration callback failed`
 
 ---
 
@@ -463,27 +465,7 @@ curl -X POST https://marinevision.example.com/api/v1/integration/inspections \
 - Saves annotated media
 - Computes summary
 
-### Step 3: Callback Notification
-
-MarineVision POSTs to callback_url:
-
-```json
-{
-  "external_ref": "ticket-98765",
-  "inspection_id": "660e8400-e29b-41d4-a716-446655440001",
-  "status": "completed",
-  "summary": {
-    "total": 4,
-    "by_severity": { "critical": 1, "high": 2, "medium": 1, "low": 0 },
-    "by_class": { "corrosion": 2, "leak": 1, "crack": 1 },
-    "max_severity": "critical",
-    "frames_processed": 1,
-    "backend": "classical"
-  }
-}
-```
-
-### Step 4: Automatic Ticket Push
+### Step 3: Automatic Ticket Push
 
 Since `max_severity = critical` and `asset.external_id = engine-northside`:
 
@@ -498,7 +480,7 @@ MarineVision POSTs to DockyardOS `/api/v1/tickets`:
 }
 ```
 
-### Step 5: Optional Status Poll
+### Step 4: Optional Status Poll
 
 DockyardOS can poll at any time:
 
@@ -554,17 +536,15 @@ curl -X GET https://marinevision.example.com/api/v1/integration/inspections/tick
 
 ### Callback not being delivered
 
-1. Check `callback_url` is reachable:
-   ```bash
-   curl -v https://dockyard-os.example.com/api/webhooks/inspection-complete
-   ```
+**Status**: Callback delivery is implemented (SSRF-guarded, best-effort). Polling remains available as a fallback.
 
-2. Verify MarineVision logs:
-   ```bash
-   docker compose logs api | grep "callback"
-   ```
+To poll inspection status:
+```bash
+curl -X GET "http://localhost:8001/api/v1/integration/inspections/your-external-ref" \
+  -H "X-API-Key: your-key"
+```
 
-3. Ensure callback expects JSON POST (Content-Type: application/json)
+Callback delivery is implemented; if a callback is not received, verify the callback_url is publicly reachable (SSRF guard rejects private/loopback hosts) and fall back to polling.
 
 ### Ticket push not creating ticket in DockyardOS
 
@@ -603,13 +583,19 @@ curl -X GET https://marinevision.example.com/api/v1/integration/inspections/tick
 
 ## Changelog
 
-### v1.0.0 (Initial)
+### v1.0.0 (Current)
 
+**Implemented**:
 - Inbound integration API with base64 + URL image support
-- SSRF guards for URLs
-- Callback notifications
-- Automatic ticket push to DockyardOS
-- Integration status polling
+- SSRF guards for URLs (blocks private/loopback/link-local IPs)
+- Automatic ticket push to DockyardOS (on critical/high severity findings)
+- Integration status polling via `GET /api/v1/integration/inspections/{external_ref}`
+- Asset auto-creation if external_id doesn't exist
+- External reference deduplication (409 on reuse)
+
+**Planned**:
+- (none — callback notifications are implemented)
+- Per-inspection callback URL storage
 
 ---
 

@@ -32,6 +32,7 @@ class Inspection(Base):
     source_type: Mapped[str] = mapped_column(String(32), nullable=False)
     detector_backend: Mapped[str] = mapped_column(String(64), default="")
     external_ref: Mapped[str | None] = mapped_column(String(128), nullable=True, unique=True)
+    callback_url: Mapped[str | None] = mapped_column(String(1024), nullable=True)
     error_message: Mapped[str] = mapped_column(Text, default="")
     summary: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
