@@ -153,30 +153,34 @@ export const BBoxImage: React.FC<BBoxImageProps> = ({
   const [containerDimensions, setContainerDimensions] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
+    const img = imageRef.current;
+    if (!img) return;
+
     const updateDimensions = () => {
-      if (imageRef.current) {
-        const rect = imageRef.current.getBoundingClientRect();
-        setContainerDimensions({
-          width: rect.width,
-          height: rect.height,
-        });
-      }
+      const rect = img.getBoundingClientRect();
+      setContainerDimensions({ width: rect.width, height: rect.height });
     };
 
-    const img = imageRef.current;
-    if (img) {
-      if (img.complete) {
-        updateDimensions();
-      } else {
-        img.addEventListener('load', updateDimensions);
-      }
-      window.addEventListener('resize', updateDimensions);
+    // Measure now (covers already-cached images) and on load.
+    updateDimensions();
+    img.addEventListener('load', updateDimensions);
+    window.addEventListener('resize', updateDimensions);
 
-      return () => {
-        img.removeEventListener('load', updateDimensions);
-        window.removeEventListener('resize', updateDimensions);
-      };
+    // A ResizeObserver keeps the overlay locked to the image's ACTUAL rendered
+    // size for every reflow — first layout after load, container/sidebar
+    // changes, font swaps — not just window resizes. Without this the box is
+    // computed from a stale measurement and only corrects on a manual resize.
+    let observer: ResizeObserver | undefined;
+    if (typeof ResizeObserver !== 'undefined') {
+      observer = new ResizeObserver(updateDimensions);
+      observer.observe(img);
     }
+
+    return () => {
+      img.removeEventListener('load', updateDimensions);
+      window.removeEventListener('resize', updateDimensions);
+      observer?.disconnect();
+    };
   }, [imageUrl]);
 
   const scaleX = containerDimensions.width / width;

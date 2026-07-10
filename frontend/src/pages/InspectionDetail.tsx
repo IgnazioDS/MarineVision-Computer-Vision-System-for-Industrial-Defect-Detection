@@ -237,6 +237,11 @@ export const InspectionDetail: React.FC = () => {
 
   useEffect(() => {
     if (!id) return;
+    // Reset on (re)mount. Without this, React 18 StrictMode's mount→unmount→mount
+    // cycle leaves the ref false (the unmount sets it false and the remount never
+    // restores it), so the success handler below skips setLoading(false) and the
+    // page hangs on the spinner forever.
+    isMountedRef.current = true;
 
     const fetchInspection = async () => {
       try {
