@@ -24,6 +24,7 @@ class Settings(BaseSettings):
     cors_origins: str = "http://localhost:5173,http://localhost:3001"
     rate_limit: str = "120/minute"
     auto_create_tables: bool = True
+    seed_on_startup: bool = False
 
     class Config:
         """Pydantic config."""

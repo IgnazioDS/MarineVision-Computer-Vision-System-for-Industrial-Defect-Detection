@@ -21,7 +21,7 @@ from app.core.errors import (
 from app.core.logging import configure_logging
 from app.core.ratelimit import create_limiter
 from app.db.base import Base
-from app.db.session import get_engine
+from app.db.session import SessionLocal, get_engine
 
 logger = logging.getLogger(__name__)
 
@@ -104,6 +104,16 @@ def create_app() -> FastAPI:
                 logger.info("Database tables created")
             except Exception as e:
                 logger.warning(f"Failed to auto-create tables: {e}")
+
+        if settings.seed_on_startup and settings.auto_create_tables:
+            try:
+                from app.seed import seed_assets
+                db = SessionLocal()
+                count = seed_assets(db)
+                db.close()
+                logger.info(f"Seeded {count} canonical assets")
+            except Exception as e:
+                logger.warning(f"Failed to seed assets: {e}")
 
     # Import routers after limiter is created to avoid circular dependency
     from app.api.v1.health import router as health_router
