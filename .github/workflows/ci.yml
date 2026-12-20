@@ -41,6 +41,20 @@ jobs:
       - run: docker compose up -d --build --wait --wait-timeout 180
       - run: python scripts/smoke_demo.py
       - run: curl --fail http://localhost:3001
+      - name: Capture the running dashboard
+        run: |
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli install-browser chrome
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli open http://localhost:3001 --browser=chrome
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli resize 1440 1080
+          sleep 2
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli snapshot
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli screenshot --filename output/playwright/dashboard.png
+          npx --yes --package @playwright/cli@0.1.27 playwright-cli close
+      - uses: actions/upload-artifact@v4
+        with:
+          name: inspection-demo
+          path: output/playwright/
+          retention-days: 7
       - name: Container logs
         if: failure()
         run: |
