@@ -9,7 +9,7 @@ services:
     volumes:
       - db_data:/var/lib/postgresql/data
     ports:
-      - "5432:5432"
+      - "${MARINEVISION_DB_PORT:-5433}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U marinevision -d marinevision"]
       interval: 10s
@@ -31,6 +31,9 @@ services:
       MARINEVISION_DATA_DIR: /app/data
       MARINEVISION_DETECTOR_BACKEND: auto
       MARINEVISION_AUTO_CREATE_TABLES: "true"
+      MARINEVISION_DOCKYARDOS_API_URL: ${MARINEVISION_DOCKYARDOS_API_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "8001:8000"
     volumes:

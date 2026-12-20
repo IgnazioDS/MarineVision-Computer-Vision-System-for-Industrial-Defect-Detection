@@ -12,7 +12,7 @@ MarineVision is a computer-vision inspection system for shipyards and industrial
 - **Inspection history**: Full asset and media tracking with temporal queries
 - **DockyardOS integration**: Push high/critical findings as tickets; inbound webhook callback support
 - **API-first design**: RESTful `/api/v1` endpoints with full envelope structure; rate limiting; CORS
-- **Production-ready**: PostgreSQL, Docker Compose deployment, SQLAlchemy with Alembic migrations, pytest suite
+- **Deployment tooling**: PostgreSQL, Docker Compose deployment, SQLAlchemy with Alembic migrations, pytest suite
 
 ## Architecture
 
@@ -58,18 +58,12 @@ graph TB
 
 ### Local Development (Python 3.12)
 
-**Important:** The repo path contains special characters (`:`) — do NOT create a venv inside the repo.
-Create it outside or use the scratchpad directory.
-
-1. **Create virtual environment** (outside repo):
+1. **Create and activate a Python environment** (from the repository root):
    ```bash
-   # Option A: Use scratchpad directory (recommended for this repo)
-   python3.12 -m venv /path/outside/repo/mv-venv
-   source /path/outside/repo/mv-venv/bin/activate
-   
-   # Option B: Use system Python directly
-   # (skip this step; install globally or use pyenv)
+   python3.12 -m venv "$HOME/.venvs/marinevision"
+   source "$HOME/.venvs/marinevision/bin/activate"
    ```
+   Keeping the environment outside the checkout supports paths containing `:`.
 
 2. **Install dependencies**:
    ```bash
@@ -109,12 +103,46 @@ Create it outside or use the scratchpad directory.
 3. **Services available**:
    - Frontend: http://localhost:3001
    - API: http://localhost:8001
-   - Database: localhost:5432 (postgres user)
+   - Database: localhost:5433 (user: marinevision)
 
 4. **Stop services**:
    ```bash
    docker compose down
    ```
+
+## Reproducible inspection demo
+
+With the API running and the Python dependencies installed, run from the
+repository root:
+
+```bash
+python scripts/smoke_demo.py
+```
+
+This uploads a generated rust-colored patch, waits for processing, verifies a
+corrosion finding, and downloads an HTML report to
+`output/playwright/inspection-report.html`.
+
+To check the complete inspection-to-ticket flow, start DockyardOS on port 8000
+and configure the MarineVision API before starting it:
+
+```bash
+# Docker Desktop / Docker Engine with host-gateway support:
+MARINEVISION_DOCKYARDOS_API_URL=http://host.docker.internal:8000 docker compose up -d --build
+python scripts/smoke_demo.py --dockyard-url http://localhost:8000
+```
+
+For a locally run API, set `MARINEVISION_DOCKYARDOS_API_URL=http://localhost:8000`
+in its environment instead. The demo uses the shared `engine-01` asset identity
+and checks that DockyardOS receives a ticket containing the inspection ID.
+
+## Scope and limitations
+
+The default OpenCV backend uses color, shape, and contrast heuristics for
+**corrosion, cracks, and leaks**. The eight-class taxonomy describes the optional
+YOLO backend, which requires separately trained weights; trained industrial
+weights are not included. Synthetic examples demonstrate the software workflow
+and do not establish accuracy on real inspections. Review findings manually.
 
 ## Configuration
 

@@ -39,3 +39,6 @@ runs/
 # GitNexus index
 .gitnexus/
 .claude/
+
+# Local smoke-demo output
+output/

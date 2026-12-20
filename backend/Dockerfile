@@ -1,5 +1,7 @@
 FROM python:3.12-slim
 
+ENV PIP_DEFAULT_TIMEOUT=120
+
 WORKDIR /app
 
 ARG INSTALL_ML=false
