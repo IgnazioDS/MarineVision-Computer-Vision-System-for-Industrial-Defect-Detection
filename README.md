@@ -110,6 +110,10 @@ graph TB
    docker compose down
    ```
 
+Compose stores uploads, derived images, and reports in the persistent
+`media_data` named volume. Database data is stored in `db_data`. A normal
+`docker compose down` preserves both volumes; `down -v` removes the demo data.
+
 ## Reproducible inspection demo
 
 With the API running and the Python dependencies installed, run from the

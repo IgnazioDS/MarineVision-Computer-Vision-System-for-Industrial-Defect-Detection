@@ -24,6 +24,7 @@ RUN if [ "$INSTALL_ML" = "true" ]; then \
 
 # Create non-root user
 RUN useradd -m -u 1000 appuser && \
+    mkdir -p /app/data && \
     chown -R appuser:appuser /app
 
 USER appuser
